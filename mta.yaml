@@ -28,7 +28,11 @@ modules:
       timeout: 180
     properties:
       LOG_LEVEL: debug
-      
+      ODATA_ALLOW_ALL: ${ODATA_ALLOW_ALL}
+      ODATA_SERVICE_PATTERNS: ${ODATA_SERVICE_PATTERNS}
+      ODATA_EXCLUSION_PATTERNS: ${ODATA_EXCLUSION_PATTERNS}
+      ODATA_MAX_SERVICES: ${ODATA_MAX_SERVICES}
+      ODATA_DISCOVERY_MODE: ${ODATA_DISCOVERY_MODE}
     build-parameters:
       builder: custom
       commands:

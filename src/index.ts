@@ -1,3 +1,47 @@
+/**
+ * Utility function to check if the user has the required role
+ * This example checks for a role in the 'x-user-roles' header (comma-separated)
+ * You can adapt this to check JWT claims or session data as needed
+ */
+import jwt from 'jsonwebtoken';
+
+/**
+ * Checks if the JWT access token contains the required scope
+ * Assumes the token is provided in the Authorization header as 'Bearer <token>'
+ */
+function hasRequiredRole(req: express.Request, requiredScope: string): boolean {
+    const authHeader = req.headers['authorization'];
+    if (!authHeader || !authHeader.startsWith('Bearer ')) return false;
+    const token = authHeader.slice(7);
+    const xsappname = 'btp-sap-odata-to-mcp-server'; // Should match your xs-security.json
+    const expectedScope = `${xsappname}.${requiredScope}`;
+    try {
+        // Decode without verifying signature (for local dev, replace with verify in prod)
+        const decoded = jwt.decode(token) as jwt.JwtPayload | null;
+        if (!decoded || !decoded.scope) return false;
+        const scopes = Array.isArray(decoded.scope)
+            ? decoded.scope
+            : String(decoded.scope).split(' ');
+        return scopes.includes(expectedScope);
+    } catch (err) {
+        logger.warn('Failed to decode access token:', err);
+        return false;
+    }
+}
+
+/**
+ * Express middleware to require a specific role
+ */
+function requireRole(requiredRole: string) {
+    return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+        if (!hasRequiredRole(req, requiredRole)) {
+            logger.warn(`❌ Access denied: missing role '${requiredRole}'`);
+            return res.status(403).json({ error: `Access denied: missing role '${requiredRole}'` });
+        }
+        logger.debug(`✅ Access granted for role '${requiredRole}'`);
+        next();
+    };
+}
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -14,6 +58,8 @@ import { SAPClient } from './services/sap-client.js';
 import { SAPDiscoveryService } from './services/sap-discovery.js';
 import { ODataService } from './types/sap-types.js';
 import { ServiceDiscoveryConfigService } from './services/service-discovery-config.js';
+import { loadEnv, getServices } from '@sap/xsenv';
+import {} from '@sap/xssec';
 
 /**
  * Modern Express server hosting SAP MCP Server with session management
@@ -124,6 +170,23 @@ async function getOrCreateSession(sessionId?: string): Promise<{
  */
 export function createApp(): express.Application {
     const app = express();
+    // OAuth2 client credentials generation endpoint (admin only)
+    app.post('/oauth/client-credentials', requireRole('admin'), (req, res) => {
+        // In a real implementation, this would interact with the XSUAA service or BTP APIs
+        // Here, we generate a mock client_id and client_secret for demonstration
+        const clientId = `client-${Math.random().toString(36).substring(2, 12)}`;
+        const clientSecret = randomUUID();
+        const xsappname = 'btp-sap-odata-to-mcp-server';
+        const scope = `${xsappname}.user`;
+        res.json({
+            client_id: clientId,
+            client_secret: clientSecret,
+            scope,
+            token_endpoint: '/oauth/token',
+            grant_type: 'client_credentials',
+            description: 'This is a mock response. Integrate with XSUAA/BTP for production.'
+        });
+    });
 
     // Security and parsing middleware
     app.use(helmet({
@@ -143,7 +206,7 @@ export function createApp(): express.Application {
             : true, // Allow all origins in development
         credentials: true,
         exposedHeaders: ['Mcp-Session-Id'],
-        allowedHeaders: ['Content-Type', 'mcp-session-id', 'MCP-Protocol-Version']
+        allowedHeaders: ['Content-Type', 'mcp-session-id', 'MCP-Protocol-Version', 'x-user-roles']
     }));
 
     app.use(express.json({ limit: '10mb' }));
@@ -159,7 +222,7 @@ export function createApp(): express.Application {
     });
 
     // Health check endpoint
-    app.get('/health', (req, res) => {
+    app.get('/health', requireRole('user'), (req, res) => {
         res.json({
             status: 'healthy',
             timestamp: new Date().toISOString(),
@@ -169,7 +232,7 @@ export function createApp(): express.Application {
     });
 
     // MCP server info endpoint
-    app.get('/mcp', (req, res) => {
+    app.get('/mcp', requireRole('user'), (req, res) => {
         res.json({
             name: 'btp-sap-odata-to-mcp-server',
             version: '2.0.0',
@@ -199,7 +262,7 @@ export function createApp(): express.Application {
     });
 
     // Main MCP endpoint - handles all MCP communication
-    app.post('/mcp', async (req, res) => {
+    app.post('/mcp', requireRole('user'), async (req, res) => {
         try {
             // Get session ID from header
             const sessionId = req.headers['mcp-session-id'] as string | undefined;
@@ -244,7 +307,7 @@ export function createApp(): express.Application {
     });
 
     // Handle GET requests for server-to-client notifications via SSE
-    app.get('/mcp', async (req, res) => {
+    app.get('/mcp', requireRole('user'), async (req, res) => {
         try {
             const sessionId = req.headers['mcp-session-id'] as string | undefined;
 
@@ -267,7 +330,7 @@ export function createApp(): express.Application {
     });
 
     // Handle session termination
-    app.delete('/mcp', async (req, res) => {
+    app.delete('/mcp', requireRole('user'), async (req, res) => {
         try {
             const sessionId = req.headers['mcp-session-id'] as string | undefined;
 
@@ -296,19 +359,19 @@ export function createApp(): express.Application {
     });
 
     // Handle HEAD requests to /mcp (for health checks)
-    app.head('/mcp', (req, res) => {
+    app.head('/mcp', requireRole('user'), (req, res) => {
         res.status(200).end();
     });
 
     // OAuth endpoints (placeholder - not implemented)
-    app.get('/oauth/authorize', (req, res) => {
+    app.get('/oauth/authorize', requireRole('user'), (req, res) => {
         res.status(501).json({
             error: 'OAuth not implemented',
             message: 'This SAP MCP server uses BTP destination authentication'
         });
     });
 
-    app.post('/oauth/token', (req, res) => {
+    app.post('/oauth/token', requireRole('user'), (req, res) => {
         res.status(501).json({
             error: 'OAuth not implemented',
             message: 'This SAP MCP server uses BTP destination authentication'
@@ -316,7 +379,7 @@ export function createApp(): express.Application {
     });
 
     // API documentation endpoint
-    app.get('/docs', (req, res) => {
+    app.get('/docs', requireRole('user'), (req, res) => {
         res.json({
             title: 'SAP MCP Server API',
             description: 'Modern Model Context Protocol server for SAP SAP OData services',
@@ -347,7 +410,7 @@ export function createApp(): express.Application {
     });
 
     // Service discovery configuration endpoints
-    app.get('/config/services', (req, res) => {
+    app.get('/config/services', requireRole('user'), (req, res) => {
         try {
             const configSummary = serviceConfigService.getConfigurationSummary();
             res.json(configSummary);
@@ -358,24 +421,7 @@ export function createApp(): express.Application {
     });
 
     // Test service patterns endpoint
-    app.post('/config/services/test', (req, res) => {
-        try {
-            const { serviceNames } = req.body;
-
-            if (!Array.isArray(serviceNames)) {
-                return res.status(400).json({ error: 'serviceNames must be an array of strings' });
-            }
-
-            const testResult = serviceConfigService.testPatterns(serviceNames);
-            res.json(testResult);
-        } catch (error) {
-            logger.error('Failed to test service patterns:', error);
-            res.status(500).json({ error: 'Failed to test service patterns' });
-        }
-    });
-
-    // Update service configuration endpoint
-    app.post('/config/services/update', (req, res) => {
+    app.post('/config/services/update', requireRole('user'), (req, res) => {
         try {
             const newConfig = req.body;
             serviceConfigService.updateConfiguration(newConfig);
@@ -390,6 +436,7 @@ export function createApp(): express.Application {
             res.status(500).json({ error: 'Failed to update service configuration' });
         }
     });
+
     // Handle 404s
     app.use((req, res) => {
         logger.warn(`❌ 404 - Not found: ${req.method} ${req.path}`);
@@ -423,6 +470,11 @@ export function createApp(): express.Application {
  */
 export async function startServer(port: number = 3000): Promise<void> {
     const app = createApp();
+    loadEnv();
+    const btp_services = getServices({
+        destination: { tag: 'destination' },
+        xsuaa: { tag: 'xsuaa' }
+    });
 
     return new Promise((resolve, reject) => {
         try {

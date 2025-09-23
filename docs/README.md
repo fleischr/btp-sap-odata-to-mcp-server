@@ -35,6 +35,7 @@ graph TB
 3. **🔌 MCP Protocol Layer**: Full compliance with MCP 2025-06-18 specification
 4. **🌐 HTTP Transport**: Session-based Streamable HTTP for web applications
 5. **🔐 BTP Integration**: Seamless authentication via SAP BTP Destination service
+6. **🏢 Multitenancy Support**: Enables secure, isolated access for multiple tenants, with tenant-aware service discovery and configuration
 
 ## ✨ **Key Features**
 

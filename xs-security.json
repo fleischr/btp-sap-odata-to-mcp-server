@@ -3,12 +3,34 @@
   "tenant-mode": "dedicated",
   "description": "BTP SAP OData MCP Server Security Configuration",
   "scopes": [
+    {
+      "name": "user",
+      "description": "Access as a regular user"
+    },
+    {
+      "name": "admin",
+      "description": "Access as an administrator"
+    }
   ],
   "role-templates": [
+    {
+      "name": "User",
+      "description": "Regular user role",
+      "scope-references": [
+        "$XSAPPNAME.user"
+      ]
+    },
+    {
+      "name": "Admin",
+      "description": "Administrator role",
+      "scope-references": [
+        "$XSAPPNAME.admin"
+      ]
+    }
   ],
   "oauth2-configuration": {
     "redirect-uris": [
-      "https://*.cfapps.*.hana.ondemand.com/**"
+      "https://sap-mcp-server-*.cfapps.*.hana.ondemand.com/**"
     ]
   }
 }

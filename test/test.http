@@ -1,0 +1,16 @@
+### Refer to the REST Client environment variables
+
+@uaaHost = {{mcp_xsuaaHost}}
+@uaaClientId = {{mcp_xsuaaClientId}}
+@uaaClientSecret = {{mcp_xsuaaClientSecret}}
+@uaaClientCredentialsHash = {{mcp_xsuaaClientCredentialsHash}}
+@btpUser = {{mcp_btpUser}}
+@btpPassword = {{mcp_btpPassword}}
+
+### Get user access token
+
+# @name getUserAccessToken
+POST {{uaaHost}}/oauth/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=password&username={{btpUser}}&password={{btpPassword}}&client_id={{uaaClientId}}&client_secret={{uaaClientSecret}}

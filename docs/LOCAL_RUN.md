@@ -10,6 +10,12 @@ You can run the MCP server locally (in VS Code, SAP Business Application Studio,
    - **Connectivity service instance**
    - **XSUAA service instance** (currently not used, but planned for future authentication support)
 
+Tip: After deploying your app to a BTP subaccount, you can quickly generate your default-env.json by running the following command. 
+```cf env btp-sap-odata-to-mcp-server > default-env.json```
+
+You'll simply need to wrap VCAP_APPLICATION and VCAP_SERVICES in double quotes and curly braces accordingly. You can delete any additional data below that.
+
+
 ## Optional: Override Destination Name with .env
 
 If you want to use a different destination than `SAP_SYSTEM`, create a `.env` file in your project root and set:
